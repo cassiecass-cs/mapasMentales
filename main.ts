@@ -1,4 +1,4 @@
-import MindElixir, { type NodeObj } from "mind-elixir";
+import MindElixir, { type MindElixirData, type NodeObj } from "mind-elixir";
 import "mind-elixir/style";
 import { es } from "mind-elixir/i18n";
 
@@ -15,6 +15,17 @@ const CLAVE_DB = "mis_notas_app";
 
 function generarIdNodo(): string {
   return `nota_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function obtenerNombreArchivoBase(mind: MindElixir): string {
+  const tituloRaiz = mind.getData()?.nodeData?.topic?.trim() || "mapa-mental";
+  return (
+    tituloRaiz
+      .toLowerCase()
+      .replace(/[^a-z0-9-_áéíóúñ ]/gi, "")
+      .trim()
+      .replace(/\s+/g, "-") || "mapa-mental"
+  );
 }
 
 function cargarNotasDesdeDB(): NotaGuardada[] {
@@ -78,27 +89,93 @@ function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
   }
 }
 
+function descargarArchivoDesdeUrl(href: string, nombreArchivo: string, revocarUrl = false) {
+  const enlace = document.createElement("a");
+  enlace.href = href;
+  enlace.download = nombreArchivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  document.body.removeChild(enlace);
+
+  if (revocarUrl) {
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+}
+
 function descargarMapaJson(mind: MindElixir) {
   const datosMapa = mind.getData();
-  const tituloRaiz = datosMapa?.nodeData?.topic?.trim() || "mapa-mental";
-  const nombreLimpio =
-    tituloRaiz
-      .toLowerCase()
-      .replace(/[^a-z0-9-_áéíóúñ ]/gi, "")
-      .trim()
-      .replace(/\s+/g, "-") || "mapa-mental";
-
+  const nombreBase = obtenerNombreArchivoBase(mind);
   const contenidoJson = JSON.stringify(datosMapa, null, 2);
   const blob = new Blob([contenidoJson], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
 
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = `${nombreLimpio}.json`;
-  document.body.appendChild(enlace);
-  enlace.click();
-  document.body.removeChild(enlace);
-  URL.revokeObjectURL(url);
+  descargarArchivoDesdeUrl(url, `${nombreBase}.json`, true);
+}
+
+function esDatosMapaValidos(data: unknown): data is MindElixirData {
+  if (!data || typeof data !== "object") return false;
+  const candidate = data as { nodeData?: unknown };
+  return Boolean(candidate.nodeData && typeof candidate.nodeData === "object");
+}
+
+function importarMapaJson(mind: MindElixir, file: File) {
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    try {
+      const texto = String(reader.result || "");
+      const parsed = JSON.parse(texto);
+
+      if (!esDatosMapaValidos(parsed)) {
+        alert("El archivo JSON no tiene una estructura válida de mapa mental.");
+        return;
+      }
+
+      mind.refresh(parsed);
+    } catch (error) {
+      console.error("Error al importar el JSON del mapa:", error);
+      alert("No se pudo leer el archivo JSON. Verifica que esté bien formado.");
+    }
+  };
+
+  reader.onerror = () => {
+    console.error("Error al leer el archivo seleccionado:", reader.error);
+    alert("Ocurrió un error al abrir el archivo.");
+  };
+
+  reader.readAsText(file, "utf-8");
+}
+
+async function exportarMapaPng(mind: MindElixir) {
+  const nombreBase = obtenerNombreArchivoBase(mind);
+  const instanciaConExport = mind as unknown as {
+    exportPng?: () => Promise<Blob | string> | Blob | string;
+  };
+
+  if (typeof instanciaConExport.exportPng !== "function") {
+    alert("Tu versión de MindElixir no expone exportPng directamente.");
+    return;
+  }
+
+  try {
+    const resultado = await instanciaConExport.exportPng();
+
+    if (resultado instanceof Blob) {
+      const url = URL.createObjectURL(resultado);
+      descargarArchivoDesdeUrl(url, `${nombreBase}.png`, true);
+      return;
+    }
+
+    if (typeof resultado === "string" && resultado.length > 0) {
+      descargarArchivoDesdeUrl(resultado, `${nombreBase}.png`, false);
+      return;
+    }
+
+    alert("No se pudo generar la imagen PNG del mapa.");
+  } catch (error) {
+    console.error("Error al exportar mapa en PNG:", error);
+    alert("Ocurrió un error al exportar el mapa en PNG.");
+  }
 }
 
 function crearModalNotas(mind: MindElixir, onClose: () => void) {
@@ -190,8 +267,15 @@ function configurarBarraLateral(mind: MindElixir) {
       <span>+</span> Agregar nota
     </button>
     <button type="button" id="btn-descargar-mapa" class="btn-2027">
-      <span>↓</span> Descargar mapa
+      <span>↓</span> Descargar JSON
     </button>
+    <button type="button" id="btn-importar-mapa" class="btn-2027">
+      <span>↑</span> Importar JSON
+    </button>
+    <button type="button" id="btn-exportar-png" class="btn-2027">
+      <span>🖼</span> Exportar PNG
+    </button>
+    <input type="file" id="input-importar-json" accept=".json,application/json" hidden />
     <p class="bar-hint">Selecciona un nodo en el mapa o se añadirá al tema principal.</p>
   `;
 
@@ -205,6 +289,25 @@ function configurarBarraLateral(mind: MindElixir) {
   const btnDescargar = document.getElementById("btn-descargar-mapa");
   btnDescargar?.addEventListener("click", () => {
     descargarMapaJson(mind);
+  });
+
+  const inputImportar = document.getElementById("input-importar-json") as HTMLInputElement | null;
+  const btnImportar = document.getElementById("btn-importar-mapa");
+  btnImportar?.addEventListener("click", () => {
+    inputImportar?.click();
+  });
+
+  inputImportar?.addEventListener("change", () => {
+    const archivo = inputImportar.files?.[0];
+    if (archivo) {
+      importarMapaJson(mind, archivo);
+    }
+    inputImportar.value = "";
+  });
+
+  const btnExportarPng = document.getElementById("btn-exportar-png");
+  btnExportarPng?.addEventListener("click", () => {
+    void exportarMapaPng(mind);
   });
 }
 

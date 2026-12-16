@@ -30,22 +30,33 @@ function cargarNotasDesdeDB(): NotaGuardada[] {
   }
 }
 
-function obtenerNodoDestino(mind: MindElixir): NodeObj | null {
-  const data = mind.getData();
-  const root = data?.nodeData ?? null;
-
-  const current = mind.currentNode as (HTMLElement & { nodeObj?: NodeObj }) | null;
-  if (current?.nodeObj?.id) {
-    return current.nodeObj;
+function obtenerElementoPadre(mind: MindElixir): HTMLElement | null {
+  // 1. Si hay un nodo seleccionado actualmente en el canvas, úsalo
+  if (mind.currentNode instanceof HTMLElement) {
+    return mind.currentNode;
   }
 
-  return root;
+  // 2. Si no hay selección, buscar el elemento DOM del nodo raíz en el canvas
+  const rootId = mind.getData()?.nodeData?.id;
+  const canvas = document.getElementById("canvas");
+  if (!canvas) return null;
+
+  if (rootId) {
+    const rootEl = canvas.querySelector(`[data-nodeid="${rootId}"]`) as HTMLElement | null;
+    if (rootEl) return rootEl;
+  }
+
+  // 3. Respaldo: primer nodo/topic renderizado dentro del mapa
+  return (
+    (canvas.querySelector("me-tpc") as HTMLElement | null) ||
+    (canvas.querySelector("[data-nodeid]") as HTMLElement | null)
+  );
 }
 
 function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
-  const padre = obtenerNodoDestino(mind);
-  if (!padre) {
-    console.warn("No se encontró un nodo padre válido en el mapa.");
+  const elementoPadre = obtenerElementoPadre(mind);
+  if (!elementoPadre) {
+    console.warn("No se encontró el elemento DOM del nodo padre en el mapa.");
     return;
   }
 
@@ -64,8 +75,7 @@ function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
   };
 
   try {
-    mind.addChild(padre, nuevoNodoData);
-    mind.refresh?.();
+    mind.addChild(elementoPadre, nuevoNodoData);
   } catch (error) {
     console.error("Error al agregar el nodo en MindElixir:", error);
   }

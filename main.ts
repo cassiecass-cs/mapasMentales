@@ -146,43 +146,6 @@ function importarMapaJson(mind: MindElixir, file: File) {
   reader.readAsText(file, "utf-8");
 }
 
-function exportarMapaSvg(mind: MindElixir) {
-  const nombreBase = obtenerNombreArchivoBase(mind);
-  const contenedorCanvas = document.getElementById("canvas");
-
-  if (!contenedorCanvas) {
-    alert("No se encontró el contenedor #canvas.");
-    return;
-  }
-
-  try {
-    const svgEl = contenedorCanvas.querySelector("svg");
-    if (!svgEl) {
-      alert("No se encontró el elemento SVG dentro de #canvas.");
-      return;
-    }
-
-    const rect = svgEl.getBoundingClientRect();
-    const ancho = Math.max(Math.round(rect.width), 800);
-    const alto = Math.max(Math.round(rect.height), 600);
-
-    const clonSvg = svgEl.cloneNode(true) as SVGSVGElement;
-    clonSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clonSvg.setAttribute("width", String(ancho));
-    clonSvg.setAttribute("height", String(alto));
-
-    const serializer = new XMLSerializer();
-    const contenidoSvg = serializer.serializeToString(clonSvg);
-    const blob = new Blob([contenidoSvg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-
-    descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
-  } catch (error) {
-    console.error("Error al exportar mapa en SVG:", error);
-    alert("Ocurrió un error al exportar el mapa en SVG.");
-  }
-}
-
 function crearModalNotas(mind: MindElixir, onClose: () => void) {
   const overlay = document.createElement("div");
   overlay.className = "nota-modal-backdrop";
@@ -277,9 +240,6 @@ function configurarBarraLateral(mind: MindElixir) {
     <button type="button" id="btn-importar-mapa" class="btn-2027">
       <span>↑</span> Importar JSON
     </button>
-    <button type="button" id="btn-exportar-svg" class="btn-2027">
-      <span>⬡</span> Exportar SVG
-    </button>
     <input type="file" id="input-importar-json" accept=".json,application/json" hidden />
     <p class="bar-hint">Selecciona un nodo en el mapa o se añadirá al tema principal.</p>
   `;
@@ -308,11 +268,6 @@ function configurarBarraLateral(mind: MindElixir) {
       importarMapaJson(mind, archivo);
     }
     inputImportar.value = "";
-  });
-
-  const btnExportarSvg = document.getElementById("btn-exportar-svg");
-  btnExportarSvg?.addEventListener("click", () => {
-    exportarMapaSvg(mind);
   });
 }
 

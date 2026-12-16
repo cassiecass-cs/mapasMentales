@@ -148,30 +148,84 @@ function importarMapaJson(mind: MindElixir, file: File) {
 
 async function exportarMapaPng(mind: MindElixir) {
   const nombreBase = obtenerNombreArchivoBase(mind);
-  const instanciaConExport = mind as unknown as {
-    exportPng?: () => Promise<Blob | string> | Blob | string;
-  };
+  const contenedorCanvas = document.getElementById("canvas");
 
-  if (typeof instanciaConExport.exportPng !== "function") {
-    alert("Tu versión de MindElixir no expone exportPng directamente.");
+  if (!contenedorCanvas) {
+    alert("No se encontró el contenedor #canvas.");
     return;
   }
 
   try {
-    const resultado = await instanciaConExport.exportPng();
+    const instanciaConExport = mind as unknown as {
+      exportPng?: () => Promise<Blob | string> | Blob | string;
+    };
+    if (typeof instanciaConExport.exportPng === "function") {
+      const res = await instanciaConExport.exportPng();
+      if (res instanceof Blob) {
+        const url = URL.createObjectURL(res);
+        descargarArchivoDesdeUrl(url, `${nombreBase}.png`, true);
+        return;
+      }
+      if (typeof res === "string" && res.length > 0) {
+        descargarArchivoDesdeUrl(res, `${nombreBase}.png`, false);
+        return;
+      }
+    }
 
-    if (resultado instanceof Blob) {
-      const url = URL.createObjectURL(resultado);
-      descargarArchivoDesdeUrl(url, `${nombreBase}.png`, true);
+    const svgEl = contenedorCanvas.querySelector("svg");
+    if (!svgEl) {
+      alert("No se encontró el gráfico del mapa para exportar.");
       return;
     }
 
-    if (typeof resultado === "string" && resultado.length > 0) {
-      descargarArchivoDesdeUrl(resultado, `${nombreBase}.png`, false);
-      return;
-    }
+    const rect = svgEl.getBoundingClientRect();
+    const ancho = Math.max(Math.round(rect.width), 800);
+    const alto = Math.max(Math.round(rect.height), 600);
 
-    alert("No se pudo generar la imagen PNG del mapa.");
+    const clonSvg = svgEl.cloneNode(true) as SVGSVGElement;
+    clonSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clonSvg.setAttribute("width", String(ancho));
+    clonSvg.setAttribute("height", String(alto));
+
+    const serializer = new XMLSerializer();
+    const svgString = serializer.serializeToString(clonSvg);
+    const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+    const svgUrl = URL.createObjectURL(svgBlob);
+
+    const imagen = new Image();
+    imagen.onload = () => {
+      const canvas2d = document.createElement("canvas");
+      canvas2d.width = ancho;
+      canvas2d.height = alto;
+
+      const ctx = canvas2d.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(svgUrl);
+        alert("No se pudo inicializar el lienzo 2D para exportar.");
+        return;
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, ancho, alto);
+      ctx.drawImage(imagen, 0, 0, ancho, alto);
+      URL.revokeObjectURL(svgUrl);
+
+      canvas2d.toBlob((blobPng) => {
+        if (!blobPng) {
+          alert("No se pudo generar el archivo PNG.");
+          return;
+        }
+        const pngUrl = URL.createObjectURL(blobPng);
+        descargarArchivoDesdeUrl(pngUrl, `${nombreBase}.png`, true);
+      }, "image/png");
+    };
+
+    imagen.onerror = () => {
+      URL.revokeObjectURL(svgUrl);
+      alert("No se pudo renderizar el mapa como imagen PNG.");
+    };
+
+    imagen.src = svgUrl;
   } catch (error) {
     console.error("Error al exportar mapa en PNG:", error);
     alert("Ocurrió un error al exportar el mapa en PNG.");

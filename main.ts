@@ -31,12 +31,10 @@ function cargarNotasDesdeDB(): NotaGuardada[] {
 }
 
 function obtenerElementoPadre(mind: MindElixir): HTMLElement | null {
-  // 1. Si hay un nodo seleccionado actualmente en el canvas, úsalo
   if (mind.currentNode instanceof HTMLElement) {
     return mind.currentNode;
   }
 
-  // 2. Si no hay selección, buscar el elemento DOM del nodo raíz en el canvas
   const rootId = mind.getData()?.nodeData?.id;
   const canvas = document.getElementById("canvas");
   if (!canvas) return null;
@@ -46,7 +44,6 @@ function obtenerElementoPadre(mind: MindElixir): HTMLElement | null {
     if (rootEl) return rootEl;
   }
 
-  // 3. Respaldo: primer nodo/topic renderizado dentro del mapa
   return (
     (canvas.querySelector("me-tpc") as HTMLElement | null) ||
     (canvas.querySelector("[data-nodeid]") as HTMLElement | null)
@@ -79,6 +76,29 @@ function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
   } catch (error) {
     console.error("Error al agregar el nodo en MindElixir:", error);
   }
+}
+
+function descargarMapaJson(mind: MindElixir) {
+  const datosMapa = mind.getData();
+  const tituloRaiz = datosMapa?.nodeData?.topic?.trim() || "mapa-mental";
+  const nombreLimpio =
+    tituloRaiz
+      .toLowerCase()
+      .replace(/[^a-z0-9-_áéíóúñ ]/gi, "")
+      .trim()
+      .replace(/\s+/g, "-") || "mapa-mental";
+
+  const contenidoJson = JSON.stringify(datosMapa, null, 2);
+  const blob = new Blob([contenidoJson], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = `${nombreLimpio}.json`;
+  document.body.appendChild(enlace);
+  enlace.click();
+  document.body.removeChild(enlace);
+  URL.revokeObjectURL(url);
 }
 
 function crearModalNotas(mind: MindElixir, onClose: () => void) {
@@ -165,9 +185,12 @@ function configurarBarraLateral(mind: MindElixir) {
   if (!barra) return;
 
   barra.innerHTML = `
-    <span class="bar-label">Notas</span>
+    <span class="bar-label">Herramientas</span>
     <button type="button" id="btn-agregar-nota" class="btn-2027">
       <span>+</span> Agregar nota
+    </button>
+    <button type="button" id="btn-descargar-mapa" class="btn-2027">
+      <span>↓</span> Descargar mapa
     </button>
     <p class="bar-hint">Selecciona un nodo en el mapa o se añadirá al tema principal.</p>
   `;
@@ -177,6 +200,11 @@ function configurarBarraLateral(mind: MindElixir) {
     crearModalNotas(mind, () => {
       btnAgregar.focus();
     });
+  });
+
+  const btnDescargar = document.getElementById("btn-descargar-mapa");
+  btnDescargar?.addEventListener("click", () => {
+    descargarMapaJson(mind);
   });
 }
 

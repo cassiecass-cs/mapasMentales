@@ -146,89 +146,37 @@ function importarMapaJson(mind: MindElixir, file: File) {
   reader.readAsText(file, "utf-8");
 }
 
-async function exportarMapaPng(mind: MindElixir) {
+async function exportarMapaSvg(mind: MindElixir) {
   const nombreBase = obtenerNombreArchivoBase(mind);
-  const contenedorCanvas = document.getElementById("canvas");
+  const instancia = mind as unknown as {
+    exportSvg?: (noForeignObject?: boolean, injectCss?: string) => Promise<Blob | string> | Blob | string;
+  };
 
-  if (!contenedorCanvas) {
-    alert("No se encontró el contenedor #canvas.");
+  if (typeof instancia.exportSvg !== "function") {
+    alert("Tu versión de MindElixir no expone exportSvg.");
     return;
   }
 
   try {
-    const instanciaConExport = mind as unknown as {
-      exportPng?: () => Promise<Blob | string> | Blob | string;
-    };
-    if (typeof instanciaConExport.exportPng === "function") {
-      const res = await instanciaConExport.exportPng();
-      if (res instanceof Blob) {
-        const url = URL.createObjectURL(res);
-        descargarArchivoDesdeUrl(url, `${nombreBase}.png`, true);
-        return;
-      }
-      if (typeof res === "string" && res.length > 0) {
-        descargarArchivoDesdeUrl(res, `${nombreBase}.png`, false);
-        return;
-      }
-    }
+    const resultado = await instancia.exportSvg(false);
 
-    const svgEl = contenedorCanvas.querySelector("svg");
-    if (!svgEl) {
-      alert("No se encontró el gráfico del mapa para exportar.");
+    if (resultado instanceof Blob) {
+      const url = URL.createObjectURL(resultado);
+      descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
       return;
     }
 
-    const rect = svgEl.getBoundingClientRect();
-    const ancho = Math.max(Math.round(rect.width), 800);
-    const alto = Math.max(Math.round(rect.height), 600);
+    if (typeof resultado === "string" && resultado.length > 0) {
+      const blob = new Blob([resultado], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
+      return;
+    }
 
-    const clonSvg = svgEl.cloneNode(true) as SVGSVGElement;
-    clonSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clonSvg.setAttribute("width", String(ancho));
-    clonSvg.setAttribute("height", String(alto));
-
-    const serializer = new XMLSerializer();
-    const svgString = serializer.serializeToString(clonSvg);
-    const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
-    const svgUrl = URL.createObjectURL(svgBlob);
-
-    const imagen = new Image();
-    imagen.onload = () => {
-      const canvas2d = document.createElement("canvas");
-      canvas2d.width = ancho;
-      canvas2d.height = alto;
-
-      const ctx = canvas2d.getContext("2d");
-      if (!ctx) {
-        URL.revokeObjectURL(svgUrl);
-        alert("No se pudo inicializar el lienzo 2D para exportar.");
-        return;
-      }
-
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, ancho, alto);
-      ctx.drawImage(imagen, 0, 0, ancho, alto);
-      URL.revokeObjectURL(svgUrl);
-
-      canvas2d.toBlob((blobPng) => {
-        if (!blobPng) {
-          alert("No se pudo generar el archivo PNG.");
-          return;
-        }
-        const pngUrl = URL.createObjectURL(blobPng);
-        descargarArchivoDesdeUrl(pngUrl, `${nombreBase}.png`, true);
-      }, "image/png");
-    };
-
-    imagen.onerror = () => {
-      URL.revokeObjectURL(svgUrl);
-      alert("No se pudo renderizar el mapa como imagen PNG.");
-    };
-
-    imagen.src = svgUrl;
+    alert("No se pudo generar el archivo SVG del mapa.");
   } catch (error) {
-    console.error("Error al exportar mapa en PNG:", error);
-    alert("Ocurrió un error al exportar el mapa en PNG.");
+    console.error("Error al exportar mapa en SVG:", error);
+    alert("Ocurrió un error al exportar el mapa en SVG.");
   }
 }
 
@@ -326,8 +274,8 @@ function configurarBarraLateral(mind: MindElixir) {
     <button type="button" id="btn-importar-mapa" class="btn-2027">
       <span>↑</span> Importar JSON
     </button>
-    <button type="button" id="btn-exportar-png" class="btn-2027">
-      <span>🖼</span> Exportar PNG
+    <button type="button" id="btn-exportar-svg" class="btn-2027">
+      <span>⬡</span> Exportar SVG
     </button>
     <input type="file" id="input-importar-json" accept=".json,application/json" hidden />
     <p class="bar-hint">Selecciona un nodo en el mapa o se añadirá al tema principal.</p>
@@ -359,9 +307,9 @@ function configurarBarraLateral(mind: MindElixir) {
     inputImportar.value = "";
   });
 
-  const btnExportarPng = document.getElementById("btn-exportar-png");
-  btnExportarPng?.addEventListener("click", () => {
-    void exportarMapaPng(mind);
+  const btnExportarSvg = document.getElementById("btn-exportar-svg");
+  btnExportarSvg?.addEventListener("click", () => {
+    void exportarMapaSvg(mind);
   });
 }
 

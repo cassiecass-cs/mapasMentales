@@ -146,34 +146,37 @@ function importarMapaJson(mind: MindElixir, file: File) {
   reader.readAsText(file, "utf-8");
 }
 
-async function exportarMapaSvg(mind: MindElixir) {
+function exportarMapaSvg(mind: MindElixir) {
   const nombreBase = obtenerNombreArchivoBase(mind);
-  const instancia = mind as unknown as {
-    exportSvg?: (noForeignObject?: boolean, injectCss?: string) => Promise<Blob | string> | Blob | string;
-  };
+  const contenedorCanvas = document.getElementById("canvas");
 
-  if (typeof instancia.exportSvg !== "function") {
-    alert("Tu versión de MindElixir no expone exportSvg.");
+  if (!contenedorCanvas) {
+    alert("No se encontró el contenedor #canvas.");
     return;
   }
 
   try {
-    const resultado = await instancia.exportSvg(false);
-
-    if (resultado instanceof Blob) {
-      const url = URL.createObjectURL(resultado);
-      descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
+    const svgEl = contenedorCanvas.querySelector("svg");
+    if (!svgEl) {
+      alert("No se encontró el elemento SVG dentro de #canvas.");
       return;
     }
 
-    if (typeof resultado === "string" && resultado.length > 0) {
-      const blob = new Blob([resultado], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
-      return;
-    }
+    const rect = svgEl.getBoundingClientRect();
+    const ancho = Math.max(Math.round(rect.width), 800);
+    const alto = Math.max(Math.round(rect.height), 600);
 
-    alert("No se pudo generar el archivo SVG del mapa.");
+    const clonSvg = svgEl.cloneNode(true) as SVGSVGElement;
+    clonSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clonSvg.setAttribute("width", String(ancho));
+    clonSvg.setAttribute("height", String(alto));
+
+    const serializer = new XMLSerializer();
+    const contenidoSvg = serializer.serializeToString(clonSvg);
+    const blob = new Blob([contenidoSvg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+
+    descargarArchivoDesdeUrl(url, `${nombreBase}.svg`, true);
   } catch (error) {
     console.error("Error al exportar mapa en SVG:", error);
     alert("Ocurrió un error al exportar el mapa en SVG.");
@@ -309,7 +312,7 @@ function configurarBarraLateral(mind: MindElixir) {
 
   const btnExportarSvg = document.getElementById("btn-exportar-svg");
   btnExportarSvg?.addEventListener("click", () => {
-    void exportarMapaSvg(mind);
+    exportarMapaSvg(mind);
   });
 }
 

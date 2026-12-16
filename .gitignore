@@ -1,0 +1,24 @@
+# Dependencias y compilación
+node_modules
+dist
+dist-ssr
+*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+
+# Salidas generadas de TypeScript junto a código fuente
+main.js
+main.js.map
+main.d.ts
+main.d.ts.map

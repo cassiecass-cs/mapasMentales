@@ -13,6 +13,10 @@ interface NotaGuardada {
 
 const CLAVE_DB = "mis_notas_app";
 
+function generarIdNodo(): string {
+  return `nota_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 function cargarNotasDesdeDB(): NotaGuardada[] {
   const raw = localStorage.getItem(CLAVE_DB);
   if (!raw) return [];
@@ -27,16 +31,23 @@ function cargarNotasDesdeDB(): NotaGuardada[] {
 }
 
 function obtenerNodoDestino(mind: MindElixir): NodeObj | null {
+  const data = mind.getData();
+  const root = data?.nodeData ?? null;
+
   const current = mind.currentNode as (HTMLElement & { nodeObj?: NodeObj }) | null;
-  if (current?.nodeObj) {
+  if (current?.nodeObj?.id) {
     return current.nodeObj;
   }
-  return mind.getData()?.nodeData ?? null;
+
+  return root;
 }
 
 function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
   const padre = obtenerNodoDestino(mind);
-  if (!padre) return;
+  if (!padre) {
+    console.warn("No se encontró un nodo padre válido en el mapa.");
+    return;
+  }
 
   const tituloLimpio = nota.titulo?.trim() || "Nota sin título";
   const resumen = nota.contenido?.trim()
@@ -45,13 +56,18 @@ function agregarNotaAlMapa(mind: MindElixir, nota: NotaGuardada) {
 
   const textoNodo = resumen ? `${tituloLimpio}: ${resumen}...` : tituloLimpio;
 
-  const nuevoNodo = mind.addChild(padre, {
+  const nuevoNodoData: NodeObj = {
+    id: generarIdNodo(),
     topic: textoNodo,
+    children: [],
     style: nota.color ? { color: nota.color } : undefined,
-  });
+  };
 
-  if (nuevoNodo) {
-    mind.selectNode(nuevoNodo);
+  try {
+    mind.addChild(padre, nuevoNodoData);
+    mind.refresh?.();
+  } catch (error) {
+    console.error("Error al agregar el nodo en MindElixir:", error);
   }
 }
 
